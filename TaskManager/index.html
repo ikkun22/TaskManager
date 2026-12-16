@@ -40,6 +40,11 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M8.5 12l2.2 2.2 4.8-5"/></svg>
                 <span>完了</span>
             </button>
+            <button class="nav-item" data-view="tasks" data-status="overdue">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4M12 16h.01"/></svg>
+                <span>期限切れ</span>
+                <span class="nav-count" id="overdueNavCount">0</span>
+            </button>
         </nav>
 
         <div class="sidebar-section">
@@ -243,6 +248,31 @@
                     <button type="submit" class="primary-button" id="saveTaskButton">タスクを追加</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- タスク名を押したときに説明と基本情報を表示するダイアログ -->
+    <div class="modal-backdrop" id="taskDetailsModal" aria-hidden="true">
+        <div class="modal details-modal" role="dialog" aria-modal="true" aria-labelledby="detailsTitle">
+            <div class="modal-header">
+                <h2 id="detailsTitle"></h2>
+                <button class="icon-button" id="closeTaskDetailsButton" aria-label="閉じる">
+                    <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+            </div>
+            <div class="details-content">
+                <h3>詳細・説明</h3>
+                <p id="detailsDescription" class="details-description"></p>
+                <div class="details-meta">
+                    <div><span>カテゴリー</span><strong id="detailsCategory"></strong></div>
+                    <div><span>期限</span><strong id="detailsDueDate"></strong></div>
+                    <div><span>優先度</span><strong id="detailsPriority"></strong></div>
+                    <div><span>進捗状況</span><strong id="detailsStatus"></strong></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="secondary-button" id="closeTaskDetailsFooterButton">閉じる</button>
+            </div>
         </div>
     </div>
 

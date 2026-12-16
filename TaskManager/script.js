@@ -99,7 +99,8 @@ function counts() {
         total: tasks.length,
         notStarted: tasks.filter((task) => task.status === "未着手").length,
         inProgress: tasks.filter((task) => task.status === "作業中").length,
-        completed: tasks.filter((task) => task.status === "完了").length
+        completed: tasks.filter((task) => task.status === "完了").length,
+        overdue: tasks.filter(isOverdue).length
     };
 }
 
@@ -112,6 +113,7 @@ function updateDashboard() {
     $("#completedCount").textContent = count.completed;
     $("#notStartedNavCount").textContent = count.notStarted;
     $("#inProgressNavCount").textContent = count.inProgress;
+    $("#overdueNavCount").textContent = count.overdue;
     $("#legendNotStarted").textContent = count.notStarted;
     $("#legendInProgress").textContent = count.inProgress;
     $("#legendCompleted").textContent = count.completed;
@@ -140,7 +142,7 @@ function renderUpcomingTasks() {
     container.innerHTML = upcoming.map((task) => `
         <div class="dashboard-task">
             <div>
-                <div class="dashboard-task-name">${escapeHtml(task.name)}</div>
+                <button class="dashboard-task-name" data-action="details" data-task-id="${escapeHtml(task.id)}">${escapeHtml(task.name)}</button>
                 <div class="dashboard-task-meta">
                     <span>${escapeHtml(task.category || "カテゴリーなし")}</span>
                     <span>・</span>
@@ -181,10 +183,12 @@ function taskRow(task) {
                 <button class="task-checkbox ${completed ? "checked" : ""}" data-action="toggle" aria-label="${completed ? "未完了に戻す" : "完了にする"}">
                     ${completed ? '<svg viewBox="0 0 24 24"><path d="M6 12l4 4 8-8"/></svg>' : ""}
                 </button>
-                <span class="task-name ${completed ? "completed" : ""}">${escapeHtml(task.name)}</span>
+                <button class="task-name ${completed ? "completed" : ""}" data-action="details" aria-label="詳細を表示: ${escapeHtml(task.name)}">${escapeHtml(task.name)}</button>
             </div>
             <span class="task-category">${escapeHtml(task.category || "カテゴリーなし")}</span>
-            <span class="badge ${statusClass(task.status)}">${escapeHtml(task.status)}</span>
+            ${completed
+                ? `<span class="badge ${statusClass(task.status)}">${escapeHtml(task.status)}</span>`
+                : `<button class="badge ${statusClass(task.status)}" data-action="status-toggle" aria-label="進捗を変更（現在: ${escapeHtml(task.status)}）" title="クリックして未着手・作業中を切り替え">${escapeHtml(task.status)}</button>`}
             <span class="${isOverdue(task) ? "due-text overdue" : "due-text"}">${isOverdue(task) ? "期限切れ " : ""}${formatDate(task.dueDate)}</span>
             <div class="row-actions">
                 <button class="row-action" data-action="edit" aria-label="編集"><svg viewBox="0 0 24 24"><path d="M14 5l5 5L9 20H4v-5zM12 7l5 5"/></svg></button>
@@ -210,7 +214,11 @@ function getFilteredTasks() {
 
     const filtered = tasks.filter((task) => {
         const matchesSearch = task.name.toLowerCase().includes(search);
-        const matchesStatus = activeStatus === "all" ? (status === "all" || task.status === status) : task.status === activeStatus;
+        const matchesStatus = activeStatus === "overdue"
+            ? isOverdue(task)
+            : activeStatus === "all"
+                ? (status === "all" || task.status === status)
+                : task.status === activeStatus;
         const matchesPriority = priority === "all" || task.priority === priority;
         const matchesCategory = !activeCategory || task.category === activeCategory;
         return matchesSearch && matchesStatus && matchesPriority && matchesCategory;
@@ -323,6 +331,24 @@ function closeTaskModal() {
     $("#taskModal").setAttribute("aria-hidden", "true");
 }
 
+// 選択したタスクの説明を読み取り専用ダイアログに表示する
+function openTaskDetails(task) {
+    $("#detailsTitle").textContent = task.name;
+    $("#detailsDescription").textContent = task.description || "詳細・説明は登録されていません。";
+    $("#detailsCategory").textContent = task.category || "カテゴリーなし";
+    $("#detailsDueDate").textContent = formatDate(task.dueDate);
+    $("#detailsPriority").textContent = task.priority || "中";
+    $("#detailsStatus").textContent = task.status;
+    $("#taskDetailsModal").classList.add("open");
+    $("#taskDetailsModal").setAttribute("aria-hidden", "false");
+}
+
+// タスク詳細ダイアログを閉じる
+function closeTaskDetails() {
+    $("#taskDetailsModal").classList.remove("open");
+    $("#taskDetailsModal").setAttribute("aria-hidden", "true");
+}
+
 // 削除対象のタスクIDを記録し、削除確認ダイアログを表示する
 function openDeleteModal(taskId) {
     deleteTaskId = taskId;
@@ -351,10 +377,10 @@ document.addEventListener("click", (event) => {
     if (navItem) {
         const view = navItem.dataset.view;
         if (navItem.dataset.status) {
-            activeStatus = "all";
+            activeStatus = navItem.dataset.status === "overdue" ? "overdue" : "all";
             activeCategory = null;
-            $("#statusFilter").value = navItem.dataset.status === "all" ? "all" : navItem.dataset.status;
-            $("#tasksTitle").textContent = navItem.dataset.status === "all" ? "すべてのタスク" : navItem.dataset.status;
+            $("#statusFilter").value = activeStatus === "overdue" || navItem.dataset.status === "all" ? "all" : navItem.dataset.status;
+            $("#tasksTitle").textContent = activeStatus === "overdue" ? "期限切れ" : navItem.dataset.status === "all" ? "すべてのタスク" : navItem.dataset.status;
         }
         if (navItem.dataset.category) {
             activeCategory = navItem.dataset.category;
@@ -407,11 +433,18 @@ document.addEventListener("click", (event) => {
     const actionButton = event.target.closest("[data-action]");
     if (actionButton) {
         const row = actionButton.closest(".task-row");
-        if (!row) return;
-        const task = tasks.find((item) => item.id === row.dataset.id);
+        const taskId = row?.dataset.id || actionButton.dataset.taskId;
+        const task = tasks.find((item) => item.id === taskId);
         if (!task) return;
         const action = actionButton.dataset.action;
-        if (action === "toggle") {
+        if (action === "details") {
+            openTaskDetails(task);
+        } else if (action === "status-toggle") {
+            task.status = task.status === "未着手" ? "作業中" : "未着手";
+            saveTasks();
+            updateAll();
+            showToast(`進捗を「${task.status}」に変更しました`);
+        } else if (action === "toggle") {
             task.status = task.status === "完了" ? "未着手" : "完了";
             saveTasks();
             updateAll();
@@ -482,6 +515,13 @@ $("#categoryForm").addEventListener("submit", (event) => {
 // 検索入力や絞り込み・並べ替え条件の変更ごとにタスク一覧を更新する
 ["searchInput", "statusFilter", "priorityFilter", "sortSelect"].forEach((id) => {
     $(`#${id}`).addEventListener(id === "searchInput" ? "input" : "change", () => {
+        // 進捗フィルターを手動変更した場合は、サイドバー側の期限切れ条件を解除する
+        if (id === "statusFilter") {
+            activeStatus = "all";
+            if (!activeCategory) {
+                $("#tasksTitle").textContent = $("#statusFilter").value === "all" ? "すべてのタスク" : $("#statusFilter").value;
+            }
+        }
         renderTasksList();
     });
 });
@@ -491,6 +531,8 @@ $("#addTaskButton").addEventListener("click", () => openTaskModal());
 $("#closeModalButton").addEventListener("click", closeTaskModal);
 $("#cancelModalButton").addEventListener("click", closeTaskModal);
 $("#cancelDeleteButton").addEventListener("click", closeDeleteModal);
+$("#closeTaskDetailsButton").addEventListener("click", closeTaskDetails);
+$("#closeTaskDetailsFooterButton").addEventListener("click", closeTaskDetails);
 
 // 確認されたタスクを配列とLocalStorageから削除して、画面を更新する
 $("#confirmDeleteButton").addEventListener("click", () => {
@@ -503,10 +545,11 @@ $("#confirmDeleteButton").addEventListener("click", () => {
 });
 
 // ダイアログの外側をクリックした場合に限り、開いているダイアログを閉じる
-["taskModal", "deleteModal"].forEach((id) => {
+["taskModal", "taskDetailsModal", "deleteModal"].forEach((id) => {
     $(`#${id}`).addEventListener("click", (event) => {
         if (event.target !== $(`#${id}`)) return;
         if (id === "taskModal") closeTaskModal();
+        else if (id === "taskDetailsModal") closeTaskDetails();
         else closeDeleteModal();
     });
 });
@@ -515,6 +558,7 @@ $("#confirmDeleteButton").addEventListener("click", () => {
 document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     closeTaskModal();
+    closeTaskDetails();
     closeDeleteModal();
 });
 
